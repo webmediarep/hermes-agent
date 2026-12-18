@@ -10,6 +10,7 @@ import sys
 from hermes_cli._subprocess_compat import (
     _WINDOWS_GATEWAY_BREAKAWAY_ENV,
     windows_detach_popen_kwargs,
+    windows_detach_flags_without_breakaway,
 )
 from hermes_cli.gateway_launchd_runtime import GatewayJob, start_gateway_job
 from hermes_cli.gateway_runtime_service import RuntimeStartError, remaining
@@ -138,7 +139,7 @@ def on_demand_run_flags(sessions_only: bool = False) -> tuple[str, ...]:
 
 def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: bool = False,
                             force: bool = False, sessions_only: bool = False) -> subprocess.Popen | GatewayJob:
-    """Request a daemon, not readiness. Refuse Windows no-breakaway fallback.
+    """Request a daemon, not readiness. Only a transient chat can share a Windows job.
 
     No --replace, persistence, login changes, elevation, shell, or inherited stdio.
     The gateway runtime's own exclusive ownership fence arbitrates racing starts.
@@ -201,9 +202,20 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
                                      # detached-spawn: ok — a gateway daemon launch must outlive its launcher
                                      **windows_detach_popen_kwargs())
         except OSError as exc:
-            # Only CreateProcess's own refusal is the job's verdict.
-            reason = "windows_breakaway_unavailable" if sys.platform == "win32" else "spawn_failed"
-            raise RuntimeStartError(reason, detail=os_refusal(exc)) from exc
+            # Restricted Windows jobs cannot detach a gateway. A chat-only runtime
+            # has no persistent services and can end with its parent job.
+            if not (sys.platform == "win32" and idle_exit and sessions_only
+                    and getattr(exc, "winerror", None) == 5):
+                reason = "windows_breakaway_unavailable" if sys.platform == "win32" else "spawn_failed"
+                raise RuntimeStartError(reason, detail=os_refusal(exc)) from exc
+            remaining(deadline)
+            env[_WINDOWS_GATEWAY_BREAKAWAY_ENV] = "0"
+            try:
+                child = subprocess.Popen(command, cwd=root, env=env, close_fds=True,
+                                         stdin=subprocess.DEVNULL, stdout=output, stderr=output,
+                                         creationflags=windows_detach_flags_without_breakaway())
+            except OSError as retry:
+                raise RuntimeStartError("spawn_failed", detail=os_refusal(retry)) from retry
     # The caller only polls the daemon while it starts. A dashboard or attached client can outlive
     # an idle-exit daemon, which would then stay a zombie of that client.
     reap_in_background(child)

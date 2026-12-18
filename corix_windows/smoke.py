@@ -114,6 +114,12 @@ def run(executable):
                         errors="replace",
                         timeout=120,
                     )
+                    if result.returncode or not server.completed_request.is_set():
+                        logs = Path(local_app_data) / "HermesQwen" / "profile" / "logs"
+                        for name in ("gateway-stdio.log", "errors.log", "agent.log"):
+                            path = logs / name
+                            if path.exists():
+                                print(path.read_text(encoding="utf-8", errors="replace")[-1800:].replace(TOKEN, "***"))
                 except subprocess.TimeoutExpired:
                     raise SystemExit("Packaged CLI timed out after 120 seconds") from None
         finally:
