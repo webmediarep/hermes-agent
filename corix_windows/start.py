@@ -72,7 +72,7 @@ def credential(home, endpoint, cert, change):
         print("Проверьте ключ. Вставьте только его значение без слова Bearer.")
 
 
-def configure(home, endpoint, cert):
+def configure(home, endpoint, cert, *, desktop=False):
     from ruamel.yaml import YAML
     from io import StringIO
     yaml = YAML(typ="safe")
@@ -91,7 +91,12 @@ def configure(home, endpoint, cert):
     data["custom_providers"] = providers
     data.setdefault("model_overrides", {})["custom:onyx"] = {
         "onyx-1": {"supports_vision": True, "supports_reasoning": True}}
-    data.setdefault("display", {})["interface"] = "cli"
+    if desktop:
+        data["webapp"] = {"enabled": True, "host": "127.0.0.1", "port": 19129}
+        data.setdefault("onboarding", {}).update(run=False, profile_build="off")
+        data.setdefault("display", {}).setdefault("language", "ru")
+    else:
+        data.setdefault("display", {})["interface"] = "cli"
     output = StringIO()
     yaml.default_flow_style = False
     yaml.dump(data, output)

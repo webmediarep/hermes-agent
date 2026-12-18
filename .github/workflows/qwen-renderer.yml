@@ -1,5 +1,6 @@
 name: Build Hermes chat renderer
 on:
+  workflow_call:
   push:
     branches: [corix-qwen-windows]
     paths: ['apps/desktop/**', 'apps/shared/**', 'pnpm-lock.yaml', '.github/workflows/qwen-renderer.yml']

@@ -13,6 +13,8 @@ import tomllib
 from urllib.parse import urlsplit
 import zipfile
 
+from pack_window import icon, pack_window
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
@@ -51,7 +53,7 @@ def source_files():
             yield name
 
 
-def pack(work, cert, endpoint):
+def pack(work, cert, endpoint, renderer, smoke):
     packages = dependencies(work)
     python = artifact("python", work / "python.tgz")
     ripgrep = artifact("ripgrep", work / "rg.zip")
@@ -74,9 +76,11 @@ def pack(work, cert, endpoint):
         z.write(HERE / "start.py", "start.py")
         z.writestr("office.pem", cert)
         z.writestr("endpoint.txt", endpoint)
+        if renderer:
+            pack_window(z, work, renderer, smoke)
 
 
-def compile_exe(work, key_file):
+def compile_exe(work, key_file, desktop):
     # Never include the access key in the archive unpacked onto the target PC,
     # command-line arguments, shared compiler cache or repository.
     key = key_file.read_bytes().strip() if key_file else b""
@@ -84,17 +88,24 @@ def compile_exe(work, key_file):
         raise ValueError("Expected one nonempty ASCII token")
     with tempfile.TemporaryDirectory(dir=work) as folder:
         temp = Path(folder)
-        shutil.copyfile(HERE / "main.go", temp / "main.go")
+        (temp / "go.mod").write_text("module hermeslauncher\n\ngo 1.24\n")
+        shutil.copyfile(HERE / "unpack.go", temp / "unpack.go")
+        shutil.copyfile(HERE / ("desktop.go" if desktop else "main.go"), temp / "main.go")
+        if desktop:
+            shutil.copyfile(icon(work), temp / "icon.syso")
         shutil.copyfile(work / "payload.zip", temp / "payload.zip")
         (temp / "access.txt").write_bytes(key)
         exe = temp / "Hermes-Qwen.exe"
         env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0",
                    GOCACHE=str(temp / "cache"), GOTELEMETRY="off")
-        subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(exe), "main.go"],
+        flags = "-s -w -H=windowsgui" if desktop else "-s -w"
+        subprocess.run(["go", "build", "-trimpath", "-ldflags=" + flags, "-o", str(exe), "."],
                        cwd=temp, env=env, check=True)
         if key_file:
             exe.chmod(0o600)
         output = work / ("Hermes-Qwen-Personal.exe" if key_file else exe.name)
+        if desktop:
+            output = work / "Hermes-Qwen-Chat.exe"
         os.replace(exe, output)
         print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
 
@@ -106,7 +117,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--key-file", type=Path,
                         help="Private build only. Anyone with the EXE can recover this key.")
+    parser.add_argument("--renderer", type=Path, help="dist-webapp directory for the GUI edition")
+    parser.add_argument("--smoke", action="store_true", help="Exercise the test-only Electron UI")
     args = parser.parse_args()
+    if args.smoke and (args.endpoint != "https://127.0.0.1:19876/v1" or not args.key_file
+                       or args.key_file.read_bytes().strip() != b"dummy-test-token"):
+        parser.error("UI smoke is restricted to the local fixture")
     url = urlsplit(args.endpoint)
     if (url.scheme != "https" or not url.hostname or url.username or url.password or
             url.path != "/v1" or url.query or url.fragment):
@@ -117,8 +133,8 @@ def main():
     ssl.PEM_cert_to_DER_cert(cert.decode("ascii"))
     work = args.out.resolve()
     work.mkdir(parents=True, exist_ok=True)
-    pack(work, cert, args.endpoint)
-    compile_exe(work, args.key_file)
+    pack(work, cert, args.endpoint, args.renderer, args.smoke)
+    compile_exe(work, args.key_file, bool(args.renderer))
 
 
 if __name__ == "__main__":

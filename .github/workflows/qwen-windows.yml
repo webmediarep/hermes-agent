@@ -1,4 +1,4 @@
-name: Hermes Qwen Windows smoke
+name: Hermes Qwen Windows chat
 on:
   push:
     branches: [corix-qwen-windows]
@@ -6,7 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
+  renderer:
+    uses: ./.github/workflows/qwen-renderer.yml
   smoke:
+    needs: renderer
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -24,7 +27,19 @@ jobs:
             -subj '//CN=localhost' -addext 'subjectAltName=IP:127.0.0.1' \
             -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyCertSign,keyEncipherment'
           printf %s dummy-test-token > fixture.txt
-      - name: Build offline EXE
-        run: python corix_windows/build.py --endpoint https://127.0.0.1:19876/v1 --cert cert.pem --out build-qwen --key-file fixture.txt
-      - name: Run packaged Windows agent
-        run: python corix_windows/smoke.py build-qwen/Hermes-Qwen-Personal.exe
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: hermes-renderer
+      - name: Build GUI with local test fixture
+        run: |
+          mkdir renderer
+          tar -xf renderer.tgz -C renderer
+          python corix_windows/build.py --endpoint https://127.0.0.1:19876/v1 --cert cert.pem --out build-qwen --key-file fixture.txt --renderer renderer --smoke
+      - name: Type a message in the packaged window and check its reply
+        run: python corix_windows/check_window.py build-qwen/Hermes-Qwen-Chat.exe
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: chat-test
+          path: ui-proof/
+          retention-days: 2
