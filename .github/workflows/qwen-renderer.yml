@@ -1,0 +1,38 @@
+name: Build Hermes chat renderer
+on:
+  push:
+    branches: [corix-qwen-windows]
+    paths: ['apps/desktop/**', 'apps/shared/**', 'pnpm-lock.yaml', '.github/workflows/qwen-renderer.yml']
+permissions:
+  contents: read
+jobs:
+  renderer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Node and pnpm from pm/lock.json
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP"/{node,pnpm}
+          for tool in node pnpm; do
+            entry=$(jq -c --arg tool "$tool" '.packages[$tool].artifacts["linux-x64"] | if type == "array" then .[0] else . end' pm/lock.json)
+            curl -fsSL --retry 3 "$(jq -r .url <<< "$entry")" -o "$RUNNER_TEMP/tool.tar"
+            echo "$(jq -r .sha256 <<< "$entry")  $RUNNER_TEMP/tool.tar" | sha256sum -c -
+            tar -xf "$RUNNER_TEMP/tool.tar" --strip-components=1 -C "$RUNNER_TEMP/$tool"
+          done
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+      - name: Compile the Desktop browser renderer
+        run: |
+          node --version
+          pnpm --version
+          node apps/desktop/scripts/build-webapp.mjs
+          tar -czf renderer.tgz -C apps/desktop/dist-webapp .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: hermes-renderer
+          path: renderer.tgz
+          retention-days: 7
