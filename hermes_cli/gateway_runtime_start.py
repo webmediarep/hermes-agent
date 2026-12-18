@@ -139,7 +139,7 @@ def on_demand_run_flags(sessions_only: bool = False) -> tuple[str, ...]:
 
 def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: bool = False,
                             force: bool = False, sessions_only: bool = False) -> subprocess.Popen | GatewayJob:
-    """Request a daemon, not readiness. Only a transient chat can share a Windows job.
+    """Request a daemon, not readiness. Only an idle-exit runtime can share a Windows job.
 
     No --replace, persistence, login changes, elevation, shell, or inherited stdio.
     The gateway runtime's own exclusive ownership fence arbitrates racing starts.
@@ -202,9 +202,9 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
                                      # detached-spawn: ok — a gateway daemon launch must outlive its launcher
                                      **windows_detach_popen_kwargs())
         except OSError as exc:
-            # Restricted Windows jobs cannot detach a gateway. A chat-only runtime
-            # has no persistent services and can end with its parent job.
-            if not (sys.platform == "win32" and idle_exit and sessions_only
+            # Restricted Windows jobs cannot detach a gateway. On-demand runtimes
+            # can end with their parent job. Persistent services must detach.
+            if not (sys.platform == "win32" and idle_exit
                     and getattr(exc, "winerror", None) == 5):
                 reason = "windows_breakaway_unavailable" if sys.platform == "win32" else "spawn_failed"
                 raise RuntimeStartError(reason, detail=os_refusal(exc)) from exc

@@ -51,7 +51,7 @@ class MockOpenAI(BaseHTTPRequestHandler):
         try:
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             has_prompt = any(
-                message.get("role") == "user" and message.get("content") == PROMPT
+                message.get("role") == "user" and PROMPT in str(message.get("content"))
                 for message in request["messages"]
             )
             valid = request.get("model") == MODEL and has_prompt
@@ -120,8 +120,18 @@ def run(executable):
                             path = logs / name
                             if path.exists():
                                 print(path.read_text(encoding="utf-8", errors="replace")[-1800:].replace(TOKEN, "***"))
+                    if not result.returncode and REPLY in result.stdout and server.completed_request.is_set():
+                        print("Single query passed. Checking an interactive Windows console.", flush=True)
+                        server.completed_request.clear()
+                        python = next(Path(local_app_data).glob("HermesQwen/v-*/python/python.exe"))
+                        with TemporaryDirectory(prefix="Qwen Chat ", ignore_cleanup_errors=True) as second:
+                            result = subprocess.run(
+                                [str(python), "-I", "-X", "utf8", str(Path(__file__).with_name("terminal.py").resolve()),
+                                 str(executable), PROMPT, REPLY],
+                                cwd=second, env=env | {"LOCALAPPDATA": second},
+                                capture_output=True, encoding="utf-8", errors="replace", timeout=140)
                 except subprocess.TimeoutExpired:
-                    raise SystemExit("Packaged CLI timed out after 120 seconds") from None
+                    raise SystemExit("Packaged CLI timed out") from None
         finally:
             server.shutdown()
             worker.join()
