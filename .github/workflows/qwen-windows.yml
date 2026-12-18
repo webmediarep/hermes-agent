@@ -23,7 +23,8 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout key.pem -out cert.pem \
             -subj '//CN=localhost' -addext 'subjectAltName=IP:127.0.0.1' \
             -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyCertSign,keyEncipherment'
+          printf %s dummy-test-token > fixture.txt
       - name: Build offline EXE
-        run: python corix_windows/build.py --endpoint https://127.0.0.1:19876/v1 --cert cert.pem --out build-qwen
+        run: python corix_windows/build.py --endpoint https://127.0.0.1:19876/v1 --cert cert.pem --out build-qwen --key-file fixture.txt
       - name: Run packaged Windows agent
-        run: python corix_windows/smoke.py build-qwen/Hermes-Qwen.exe
+        run: python corix_windows/smoke.py build-qwen/Hermes-Qwen-Personal.exe

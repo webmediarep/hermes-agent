@@ -101,13 +101,14 @@ def run(executable):
             with TemporaryDirectory(prefix="Hermes Проверка ", ignore_cleanup_errors=True) as local_app_data:
                 env = os.environ | {
                     "LOCALAPPDATA": local_app_data,
-                    "ONYX_API_KEY": TOKEN,
+                    "ONYX_API_KEY": "wrong-environment-key",
                     "PYTHONIOENCODING": "utf-8",
                 }
                 try:
                     result = subprocess.run(
                         [str(executable), "-Q", "-q", PROMPT],
                         env=env,
+                        cwd=local_app_data,
                         capture_output=True,
                         encoding="utf-8",
                         errors="replace",

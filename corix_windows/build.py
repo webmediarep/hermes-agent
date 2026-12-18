@@ -8,6 +8,7 @@ import shutil
 import ssl
 import subprocess
 import tarfile
+import tempfile
 import tomllib
 from urllib.parse import urlsplit
 import zipfile
@@ -75,11 +76,36 @@ def pack(work, cert, endpoint):
         z.writestr("endpoint.txt", endpoint)
 
 
+def compile_exe(work, key_file):
+    # Never include the access key in the archive unpacked onto the target PC,
+    # command-line arguments, shared compiler cache or repository.
+    key = key_file.read_bytes().strip() if key_file else b""
+    if key_file and (not key or not all(33 <= c <= 126 for c in key)):
+        raise ValueError("Expected one nonempty ASCII token")
+    with tempfile.TemporaryDirectory(dir=work) as folder:
+        temp = Path(folder)
+        shutil.copyfile(HERE / "main.go", temp / "main.go")
+        shutil.copyfile(work / "payload.zip", temp / "payload.zip")
+        (temp / "access.txt").write_bytes(key)
+        exe = temp / "Hermes-Qwen.exe"
+        env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0",
+                   GOCACHE=str(temp / "cache"), GOTELEMETRY="off")
+        subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(exe), "main.go"],
+                       cwd=temp, env=env, check=True)
+        if key_file:
+            exe.chmod(0o600)
+        output = work / ("Hermes-Qwen-Personal.exe" if key_file else exe.name)
+        os.replace(exe, output)
+        print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--cert", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--key-file", type=Path,
+                        help="Private build only. Anyone with the EXE can recover this key.")
     args = parser.parse_args()
     url = urlsplit(args.endpoint)
     if (url.scheme != "https" or not url.hostname or url.username or url.password or
@@ -92,12 +118,7 @@ def main():
     work = args.out.resolve()
     work.mkdir(parents=True, exist_ok=True)
     pack(work, cert, args.endpoint)
-    shutil.copyfile(HERE / "main.go", work / "main.go")
-    exe = work / "Hermes-Qwen.exe"
-    subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(exe), "main.go"],
-                   cwd=work, env=dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0"),
-                   check=True)
-    print(hashlib.sha256(exe.read_bytes()).hexdigest(), exe.name)
+    compile_exe(work, args.key_file)
 
 
 if __name__ == "__main__":

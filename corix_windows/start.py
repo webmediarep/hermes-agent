@@ -78,7 +78,7 @@ def configure(home, endpoint, cert):
     yaml = YAML(typ="safe")
     path = home / "config.yaml"
     data = yaml.load(path.read_text(encoding="utf-8")) if path.exists() else {}
-    data = data or {}
+    data = data or {"_config_version": 59}
     data["model"] = {"provider": "custom:onyx", "default": "onyx-1"}
     providers = [p for p in data.get("custom_providers", []) if p.get("name") != "onyx"]
     providers.append({

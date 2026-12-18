@@ -18,6 +18,9 @@ import (
 //go:embed payload.zip
 var payload []byte
 
+//go:embed access.txt
+var access string
+
 func unpack(root string) error {
 	z, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
@@ -94,6 +97,11 @@ func run() error {
 	cmd := exec.Command(filepath.Join(root, "python", "python.exe"), args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	os.Setenv("PATH", filepath.Join(root, "bin")+";"+os.Getenv("PATH"))
+	if access != "" {
+		if err := os.Setenv("ONYX_API_KEY", access); err != nil {
+			return err
+		}
+	}
 	return cmd.Run()
 }
 
