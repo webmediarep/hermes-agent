@@ -14,7 +14,7 @@ module.exports = async function (win, app) {
       text = await wc.executeJavaScript('document.body.innerText')
       if (!sent) {
         const ready = await wc.executeJavaScript(`(() => {
-          const e = document.querySelector('[data-slot="composer-rich-input"][contenteditable], [contenteditable="true"][role="textbox"]')
+          const e = document.querySelector('[data-slot="composer-rich-input"][contenteditable="true"], [contenteditable="true"][role="textbox"]')
           if (!e || !e.getBoundingClientRect().width) return false
           e.focus()
           return document.activeElement===e

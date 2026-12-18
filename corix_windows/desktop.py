@@ -34,6 +34,12 @@ def launch():
     from hermes_cli.gateway_runtime import attachable, ensure_gateway_runtime
     from hermes_cli.webapp_launcher import _control, _settled_status
 
+    from hermes_cli.ui_preferences import write_preferences
+
+    # Skip the full-page introduction on a new install. The user can reopen it from notifications.
+    write_preferences({"hermes.desktop.guidance.v1": json.dumps({
+        "renameSplash": "not_applicable", "firstTimeSplash": "seen",
+    })}, seed=True)
     gateway = ensure_gateway_runtime(home, timeout=110, idle_exit=True)
     if not attachable(gateway):
         raise SystemExit(f"Не удалось запустить Hermes. {gateway.reason_code or gateway.state}")

@@ -37,7 +37,9 @@ def pack_window(z, work, renderer, smoke):
     host = (HERE / "window.cjs").read_text(encoding="utf-8")
     if smoke:
         host = host.replace("// UI_TEST_HOOK", "await require('./test-window.cjs')(win, app)")
-        host = host.replace("if (win.isDestroyed()) return", "console.error(String(e)); app.exit(1); return")
+        host = host.replace("if (win.isDestroyed()) return",
+                            "fs.writeFileSync(path.join(process.env.TEST_OUTPUT, 'result.txt'), "
+                            "String(e).split('#')[0]); app.quit(); return")
         z.write(HERE / "test-window.cjs", prefix + "test-window.cjs")
     z.writestr(prefix + "window.cjs", host)
     if not (renderer / "index.html").is_file() or not (renderer / "renderer-manifest.json").is_file():
